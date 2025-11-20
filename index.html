@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Nature Gallery with AI</title>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f4f8;
+            color: #333;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        h1 {
+            color: #2c5d63;
+            margin-bottom: 10px;
+        }
+
+        p.instructions {
+            color: #555;
+            font-size: 0.9em;
+            margin-bottom: 20px;
+        }
+
+        /* --- Main Display Area --- */
+        #image {
+            width: 600px;
+            height: 400px;
+            margin: 0 auto 20px auto;
+            border: 8px solid #ffffff;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            background-color: #e9e9e9;
+            border-radius: 8px;
+            color: #777;
+            font-size: 1.5em;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 30px;
+            box-sizing: border-box;
+            text-align: center;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            transition: background-image 0.3s ease-in-out, border-color 0.3s ease;
+            position: relative;
+        }
+
+        /* New state for when an image is locked */
+        #image.locked {
+            border-color: #764ba2; /* Purple border to indicate AI/Lock state */
+            box-shadow: 0 10px 30px rgba(118, 75, 162, 0.3);
+        }
+
+        /* --- AI Control Panel --- */
+        .ai-panel {
+            width: 600px;
+            margin: 0 auto 30px auto;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            /* Visibility hidden preserves layout space, preventing jitter */
+            display: flex; 
+            visibility: hidden; 
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            flex-direction: column;
+            gap: 10px;
+            min-height: 50px; 
+        }
+
+        .ai-panel.visible {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        .ai-controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .ai-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.9em;
+            transition: transform 0.2s, box-shadow 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* Special style for the Open button */
+        .ai-btn.secondary {
+            background: #fff;
+            color: #555;
+            border: 2px solid #eee;
+        }
+        .ai-btn.secondary:hover {
+            border-color: #ccc;
+            background: #f9f9f9;
+            color: #333;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .ai-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(118, 75, 162, 0.3);
+        }
+
+        .ai-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        #ai-result {
+            background: #f8f9fa;
+            border-left: 4px solid #764ba2;
+            padding: 15px;
+            text-align: left;
+            font-size: 0.95em;
+            line-height: 1.5;
+            border-radius: 0 4px 4px 0;
+            min-height: 60px;
+            display: none; 
+        }
+        
+        .loading-dots::after {
+            content: ' .';
+            animation: dots 1s steps(5, end) infinite;
+        }
+        
+        @keyframes dots {
+            0%, 20% { color: rgba(0,0,0,0); text-shadow: .25em 0 0 rgba(0,0,0,0), .5em 0 0 rgba(0,0,0,0);}
+            40% { color: #333; text-shadow: .25em 0 0 rgba(0,0,0,0), .5em 0 0 rgba(0,0,0,0);}
+            60% { text-shadow: .25em 0 0 #333, .5em 0 0 rgba(0,0,0,0);}
+            80%, 100% { text-shadow: .25em 0 0 #333, .5em 0 0 #333;}
+        }
+
+        /* --- Thumbnail Gallery --- */
+        .thumbnail-container {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            max-width: 850px;
+            margin: 0 auto;
+        }
+
+        .thumbnail {
+            width: 120px;
+            height: 80px;
+            object-fit: cover;
+            border: 3px solid #ccc;
+            border-radius: 4px;
+            cursor: pointer;
+            opacity: 0.8;
+            transition: all 0.2s ease;
+        }
+
+        .thumbnail:hover {
+            border-color: #2c5d63;
+            opacity: 1;
+            transform: scale(1.1);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+
+        .thumbnail:focus {
+            outline: 3px solid #d35400;
+            opacity: 1;
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+
+<body onload="addTabFocus()">
+
+    <h1>🏞️ Interactive Nature Gallery</h1>
+    <p class="instructions">
+        Mouse: Hover to preview. <strong>Click an image to LOCK it.</strong><br>
+        When locked, you can easily use the AI buttons below. Click again to unlock.<br>
+        Keyboard: Press <strong>Tab</strong> to navigate, <strong>Enter</strong> to Lock.
+    </p>
+
+    <div id="image">
+        Hover over an image below to display here.
+    </div>
+
+    <!-- AI Panel -->
+    <div id="ai-panel" class="ai-panel">
+        <div class="ai-controls">
+            <button class="ai-btn" onclick="askGemini('explain')">
+                ✨ Identify & Explain
+            </button>
+            <button class="ai-btn" onclick="askGemini('haiku')">
+                ✨ Create Haiku
+            </button>
+            <!-- Moved Open functionality here -->
+            <button class="ai-btn secondary" onclick="openFullSize()">
+                🔗 Open Full Size
+            </button>
+        </div>
+        <div id="ai-result"></div>
+    </div>
+
+    <div class="thumbnail-container">
+        
+        <!-- 
+           UPDATED: onclick="toggleLock(this)"
+           This allows the user to 'freeze' the selection.
+        -->
+        
+        <!-- Image 1 -->
+        <img class="thumbnail" 
+             src="https://images.pexels.com/photos/3225517/pexels-photo-3225517.jpeg?auto=compress&cs=tinysrgb&w=600" 
+             alt="A wooden bridge crossing a lush green stream."
+             onmouseover="upDate(this)" onmouseleave="undo()"
+             onfocus="upDate(this)" onblur="undo()"
+             onclick="toggleLock(this)">
+
+        <!-- Image 2 -->
+        <img class="thumbnail" 
+             src="https://images.pexels.com/photos/142497/pexels-photo-142497.jpeg?auto=compress&cs=tinysrgb&w=600" 
+             alt="A foggy forest path in autumn."
+             onmouseover="upDate(this)" onmouseleave="undo()"
+             onfocus="upDate(this)" onblur="undo()"
+             onclick="toggleLock(this)">
+
+        <!-- Image 3 -->
+        <img class="thumbnail" 
+             src="https://images.pexels.com/photos/3408744/pexels-photo-3408744.jpeg?auto=compress&cs=tinysrgb&w=600" 
+             alt="Aurora Borealis over snowy mountains."
+             onmouseover="upDate(this)" onmouseleave="undo()"
+             onfocus="upDate(this)" onblur="undo()"
+             onclick="toggleLock(this)">
+
+        <!-- Image 4 -->
+        <img class="thumbnail" 
+             src="https://images.pexels.com/photos/417074/pexels-photo-417074.jpeg?auto=compress&cs=tinysrgb&w=600" 
+             alt="A calm lake reflecting mountains."
+             onmouseover="upDate(this)" onmouseleave="undo()"
+             onfocus="upDate(this)" onblur="undo()"
+             onclick="toggleLock(this)">
+
+        <!-- Image 5 -->
+        <img class="thumbnail" 
+             src="https://images.pexels.com/photos/15286/pexels-photo.jpg?auto=compress&cs=tinysrgb&w=600" 
+             alt="A tall tree standing alone in a field."
+             onmouseover="upDate(this)" onmouseleave="undo()"
+             onfocus="upDate(this)" onblur="undo()"
+             onclick="toggleLock(this)">
+
+        <!-- Image 6 -->
+        <img class="thumbnail" 
+             src="https://images.pexels.com/photos/358457/pexels-photo-358457.jpeg?auto=compress&cs=tinysrgb&w=600" 
+             alt="A dramatic waterfall cascading down rocks."
+             onmouseover="upDate(this)" onmouseleave="undo()"
+             onfocus="upDate(this)" onblur="undo()"
+             onclick="toggleLock(this)">
+             
+    </div>
+
+    <script>
+        // --- Global State ---
+        let currentImageSrc = '';
+        let currentImageAlt = '';
+        let isLocked = false; // NEW: Tracks if the user has clicked/locked an image
+        const apiKey = ""; 
+
+        /* --- Gallery Functions --- */
+
+        function upDate(previewPic) {
+            var mainDisplay = document.getElementById('image');
+            
+            // Update text and background
+            mainDisplay.innerHTML = previewPic.alt;
+            mainDisplay.style.backgroundImage = "url('" + previewPic.src + "')";
+            
+            // Store current image data
+            currentImageSrc = previewPic.src;
+            currentImageAlt = previewPic.alt;
+
+            // Show the AI panel
+            document.getElementById('ai-panel').classList.add('visible');
+            
+            // Reset AI result ONLY if we aren't locked (to prevent flickering if just refreshing)
+            if (!isLocked) {
+                document.getElementById('ai-result').style.display = 'none';
+                document.getElementById('ai-result').innerHTML = '';
+            }
+        }
+
+        function undo() {
+            // NEW: If locked, do NOT reset the display.
+            if (isLocked) return;
+
+            var mainDisplay = document.getElementById('image');
+            mainDisplay.style.backgroundImage = "url('')";
+            mainDisplay.innerHTML = "Hover over an image below to display here.";
+            
+            // Clear state
+            currentImageSrc = '';
+            currentImageAlt = '';
+            
+            // Hide AI panel
+            document.getElementById('ai-panel').classList.remove('visible');
+        }
+
+        // NEW Function: Handle Clicking
+        function toggleLock(previewPic) {
+            var mainDisplay = document.getElementById('image');
+
+            // If we are already locked on THIS image, unlock it.
+            if (isLocked && currentImageSrc === previewPic.src) {
+                isLocked = false;
+                mainDisplay.classList.remove('locked');
+                console.log("Unlocked");
+            } 
+            // Otherwise, lock onto this image
+            else {
+                isLocked = true;
+                mainDisplay.classList.add('locked');
+                // Ensure data is up to date (in case of keyboard nav)
+                upDate(previewPic);
+                console.log("Locked on " + previewPic.alt);
+            }
+        }
+
+        // NEW Function: Opened via the button now
+        function openFullSize() {
+            if (currentImageSrc) {
+                window.open(currentImageSrc, '_blank');
+            }
+        }
+
+        function addTabFocus() {
+            console.log("Window loaded! Executing addTabFocus().");
+            var images = document.querySelectorAll(".thumbnail");
+            for (var i = 0; i < images.length; i++) {
+                // Add ability to press Enter to trigger onclick (toggleLock)
+                images[i].setAttribute("tabindex", "0");
+                images[i].addEventListener("keydown", function(event) {
+                    if (event.key === "Enter") {
+                        toggleLock(this);
+                    }
+                });
+            }
+        }
+
+        /* --- Gemini AI Integration --- */
+
+        async function askGemini(mode) {
+            const resultBox = document.getElementById('ai-result');
+            resultBox.style.display = 'block';
+            resultBox.innerHTML = '<span class="loading-dots">Consulting Gemini</span>';
+            
+            let promptText = "";
+            if (mode === 'explain') {
+                promptText = "Analyze this nature image. Briefly identify the likely biome or ecosystem and explain 2 scientific facts about this type of environment. Keep it under 50 words.";
+            } else if (mode === 'haiku') {
+                promptText = "Write a beautiful haiku inspired by the mood of this nature image.";
+            }
+
+            try {
+                // 1. Fetch Image for Vision
+                let imageBase64 = null;
+                try {
+                    imageBase64 = await fetchImageAsBase64(currentImageSrc);
+                } catch (e) {
+                    console.warn("CORS blocked image fetch. Falling back to text-only.");
+                }
+
+                // 2. Payload
+                const payload = {
+                    contents: [{ parts: [] }]
+                };
+
+                if (imageBase64) {
+                    payload.contents[0].parts.push({ text: promptText });
+                    payload.contents[0].parts.push({
+                        inlineData: { mimeType: "image/jpeg", data: imageBase64 }
+                    });
+                } else {
+                    const fallbackPrompt = `${promptText} The image description is: "${currentImageAlt}".`;
+                    payload.contents[0].parts.push({ text: fallbackPrompt });
+                }
+
+                // 3. API Call
+                const responseText = await callGeminiWithBackoff(payload);
+                
+                // 4. Display
+                resultBox.innerHTML = `<strong>Gemini says:</strong><br>${responseText}`;
+
+            } catch (error) {
+                console.error(error);
+                resultBox.innerHTML = "⚠️ AI is taking a nap (Error: " + error.message + ")";
+            }
+        }
+
+        async function fetchImageAsBase64(url) {
+            const response = await fetch(url);
+            const blob = await response.blob();
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        }
+
+        async function callGeminiWithBackoff(payload) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const delays = [1000, 2000, 4000, 8000, 16000];
+            
+            for (let i = 0; i <= delays.length; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const data = await response.json();
+                    return data.candidates?.[0]?.content?.parts?.[0]?.text || "No response text found.";
+                } catch (err) {
+                    if (i === delays.length) throw err;
+                    await new Promise(resolve => setTimeout(resolve, delays[i]));
+                }
+            }
+        }
+    </script>
+
+</body>
+</html>
